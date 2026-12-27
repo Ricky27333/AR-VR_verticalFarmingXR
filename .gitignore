@@ -8,6 +8,7 @@
 /[Mm]emoryCaptures/
 /[Rr]ecordings/
 /[Aa]gent[Ss]cripts/
+/[Ss]creenshots/
 
 # Never ignore Asset meta data
 !/[Aa]ssets/**/*.meta
