@@ -5,8 +5,8 @@ using UnityEngine.XR.Management;
 namespace VerticalFarmingXR
 {
     /// <summary>
-    /// Enables seamless 1:1 human walkthrough on Desktop (WASD + Mouse Look + Shortcuts)
-    /// whenever no VR HMD is active, while staying completely out of the way in VR Play Mode.
+    /// Enables 1:1 human walkthrough on Desktop (WASD + Mouse Look + F interact/harvest)
+    /// when no VR HMD is active, while staying out of the way in VR Play Mode.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
     public class HumanWalkthroughController : MonoBehaviour
@@ -33,13 +33,11 @@ namespace VerticalFarmingXR
             _cam = GetComponentInChildren<Camera>(true);
             if (_cam != null) _camOffset = _cam.transform.parent;
 
-            // Check if an XR display/loader is actually active
             var xrMgr = XRGeneralSettings.Instance != null ? XRGeneralSettings.Instance.Manager : null;
             _xrActive = xrMgr != null && xrMgr.activeLoader != null;
 
             if (!_xrActive && _camOffset != null)
             {
-                // Set natural human eye height on desktop when no HMD is tracking
                 var lp = _camOffset.localPosition;
                 if (lp.y < 0.5f)
                 {
@@ -54,10 +52,10 @@ namespace VerticalFarmingXR
             var kb = Keyboard.current;
             var mouse = Mouse.current;
 
-            // Global farm shortcuts work in both Desktop & VR-with-keyboard testing
             if (kb != null)
             {
                 if (kb.cKey.wasPressedThisFrame) FarmEnvironmentController.Instance?.ToggleCurtains();
+                if (kb.tKey.wasPressedThisFrame) FarmEnvironmentController.Instance?.ToggleAutoClimate();
                 if (kb.iKey.wasPressedThisFrame) FarmEnvironmentController.Instance?.ToggleIrrigation();
                 if (kb.lKey.wasPressedThisFrame) FarmEnvironmentController.Instance?.ToggleGrowLights();
                 if (kb.vKey.wasPressedThisFrame) FarmEnvironmentController.Instance?.ToggleARMode();
@@ -70,11 +68,12 @@ namespace VerticalFarmingXR
                 if (kb.digit6Key.wasPressedThisFrame) CentralPoleLifter.Instance?.GoToLevel(5);
                 if (kb.upArrowKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame) CentralPoleLifter.Instance?.MoveUp();
                 if (kb.downArrowKey.wasPressedThisFrame || kb.qKey.wasPressedThisFrame) CentralPoleLifter.Instance?.MoveDown();
+
+                if (kb.fKey.wasPressedThisFrame) TryDesktopInspectOrHarvest();
             }
 
-            if (_xrActive) return; // Let XRI Locomotion handle movement & head tracking in VR
+            if (_xrActive) return;
 
-            // Desktop Mouse Look (hold Right Mouse Button OR toggle with Tab)
             if (kb != null && kb.tabKey.wasPressedThisFrame)
             {
                 _cursorLocked = !_cursorLocked;
@@ -93,7 +92,6 @@ namespace VerticalFarmingXR
                 }
             }
 
-            // Desktop WASD Human Movement
             if (_cc != null && _cc.enabled && kb != null)
             {
                 float h = (kb.dKey.isPressed ? 1f : 0f) - (kb.aKey.isPressed ? 1f : 0f);
@@ -104,18 +102,34 @@ namespace VerticalFarmingXR
 
                 float speed = kb.leftShiftKey.isPressed ? sprintSpeed : walkSpeed;
 
-                if (_cc.isGrounded && _verticalVelocity < 0f)
-                {
-                    _verticalVelocity = -2f;
-                }
-                if (_cc.isGrounded && kb.spaceKey.wasPressedThisFrame)
-                {
-                    _verticalVelocity = jumpSpeed;
-                }
+                if (_cc.isGrounded && _verticalVelocity < 0f) _verticalVelocity = -2f;
+                if (_cc.isGrounded && kb.spaceKey.wasPressedThisFrame) _verticalVelocity = jumpSpeed;
                 _verticalVelocity += gravity * Time.deltaTime;
 
-                Vector3 velocity = moveDir * speed + Vector3.up * _verticalVelocity;
-                _cc.Move(velocity * Time.deltaTime);
+                _cc.Move((moveDir * speed + Vector3.up * _verticalVelocity) * Time.deltaTime);
+            }
+        }
+
+        private void TryDesktopInspectOrHarvest()
+        {
+            if (_cam == null) return;
+            if (Physics.Raycast(_cam.transform.position, _cam.transform.forward, out RaycastHit hit, 12f))
+            {
+                var pod = hit.collider.GetComponentInParent<HarvestableCropPod>();
+                if (pod != null && !pod.isHarvested)
+                {
+                    pod.CollectIntoCrate();
+                    if (FarmEnvironmentController.Instance != null)
+                        FarmEnvironmentController.Instance.inspectedBlockInfo = $"Harvested crop pod (+{pod.weightKg:0.00} kg)";
+                    return;
+                }
+
+                var node = hit.collider.GetComponentInParent<VerticalBlockSensorNode>();
+                if (node != null && FarmEnvironmentController.Instance != null)
+                {
+                    int layerIdx = Mathf.Clamp(Mathf.RoundToInt((hit.point.y - 2.2f) / 2.4f), 0, 3);
+                    FarmEnvironmentController.Instance.inspectedBlockInfo = node.GetTelemetrySummary(layerIdx);
+                }
             }
         }
     }

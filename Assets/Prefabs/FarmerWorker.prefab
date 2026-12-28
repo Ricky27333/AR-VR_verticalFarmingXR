@@ -518,7 +518,8 @@ MonoBehaviour:
   waypointA: {x: 0, y: 0, z: 0}
   waypointB: {x: 0, y: 0, z: 0}
   walkSpeed: 1.35
-  inspectDuration: 2.6
+  inspectDuration: 2.4
+  isCartPusher: 0
   leftLeg: {fileID: 9140177018316018823}
   rightLeg: {fileID: 4025043433259780880}
   leftArm: {fileID: 7248638806014511884}

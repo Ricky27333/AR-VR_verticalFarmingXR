@@ -598,6 +598,7 @@ MonoBehaviour:
   altitudeBob: 1.4
   orbitSpeed: 0.38
   phaseOffset: 0
+  chargingPadPos: {x: -4.5, y: 0.38, z: -15.5}
   rotors:
   - {fileID: 7907035174083443197}
   - {fileID: 8052419313633853576}
