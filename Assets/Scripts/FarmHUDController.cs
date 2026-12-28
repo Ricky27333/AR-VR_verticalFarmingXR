@@ -5,9 +5,7 @@ using UnityEngine.UI;
 namespace VerticalFarmingXR
 {
     /// <summary>
-    /// Drives the world-space VR/Desktop Farm Control Kiosk & Lift Cab Console,
-    /// including One-Button Curtains, Auto-Climate, Irrigation, Grow Lights, AR Mode,
-    /// Lift Controls, and Harvest/Block Inspection telemetry.
+    /// Drives the Ground Control Kiosk, Main Column Lift Console, and Desktop Overlay HUD.
     /// </summary>
     public class FarmHUDController : MonoBehaviour
     {
@@ -16,6 +14,8 @@ namespace VerticalFarmingXR
         public TMP_Text autoClimateButtonLabel;
         public TMP_Text irrigationButtonLabel;
         public TMP_Text lightsButtonLabel;
+        public TMP_Text growthBoostButtonLabel;
+        public TMP_Text dronesButtonLabel;
         public TMP_Text arModeButtonLabel;
 
         [Header("Buttons")]
@@ -23,6 +23,8 @@ namespace VerticalFarmingXR
         public Button btnAutoClimate;
         public Button btnIrrigation;
         public Button btnGrowLights;
+        public Button btnGrowthBoost;
+        public Button btnDrones;
         public Button btnARMode;
         public Button btnLiftUp;
         public Button btnLiftDown;
@@ -34,6 +36,8 @@ namespace VerticalFarmingXR
             if (btnAutoClimate != null) btnAutoClimate.onClick.AddListener(() => FarmEnvironmentController.Instance?.ToggleAutoClimate());
             if (btnIrrigation != null) btnIrrigation.onClick.AddListener(() => FarmEnvironmentController.Instance?.ToggleIrrigation());
             if (btnGrowLights != null) btnGrowLights.onClick.AddListener(() => FarmEnvironmentController.Instance?.ToggleGrowLights());
+            if (btnGrowthBoost != null) btnGrowthBoost.onClick.AddListener(() => FarmEnvironmentController.Instance?.ToggleGrowthBoost());
+            if (btnDrones != null) btnDrones.onClick.AddListener(() => FarmEnvironmentController.Instance?.ToggleDronesPatrol());
             if (btnARMode != null) btnARMode.onClick.AddListener(() => FarmEnvironmentController.Instance?.ToggleARMode());
             if (btnLiftUp != null) btnLiftUp.onClick.AddListener(() => CentralPoleLifter.Instance?.MoveUp());
             if (btnLiftDown != null) btnLiftDown.onClick.AddListener(() => CentralPoleLifter.Instance?.MoveDown());
@@ -56,24 +60,28 @@ namespace VerticalFarmingXR
             if (env == null) return;
 
             if (curtainButtonLabel != null)
-                curtainButtonLabel.text = env.curtainsClosed ? "CURTAINS: CLOSED\n[CLICK / C]" : "CURTAINS: OPEN\n[CLICK / C]";
+                curtainButtonLabel.text = env.curtainsClosed ? "CURTAINS: CLOSED [C]" : "CURTAINS: OPEN [C]";
             if (autoClimateButtonLabel != null)
-                autoClimateButtonLabel.text = env.autoClimateMode ? "AUTO CLIMATE: ON [T]" : "AUTO CLIMATE: OFF [T]";
+                autoClimateButtonLabel.text = env.autoClimateMode ? "AUTO CLIM: ON [T]" : "AUTO CLIM: OFF [T]";
             if (irrigationButtonLabel != null)
-                irrigationButtonLabel.text = env.irrigationActive ? "IRRIGATION: ON [I]" : "IRRIGATION: OFF [I]";
+                irrigationButtonLabel.text = env.irrigationActive ? "IRRIG: ON [I]" : "IRRIG: OFF [I]";
             if (lightsButtonLabel != null)
-                lightsButtonLabel.text = env.growLightsOn ? "GROW LIGHTS: ON [L]" : "GROW LIGHTS: OFF [L]";
+                lightsButtonLabel.text = env.growLightsOn ? "LIGHTS: ON [L]" : "LIGHTS: OFF [L]";
+            if (growthBoostButtonLabel != null)
+                growthBoostButtonLabel.text = env.growthSpeedMultiplier > 2f ? "GROWTH: 6X [B]" : "GROWTH: 1X [B]";
+            if (dronesButtonLabel != null)
+                dronesButtonLabel.text = env.dronesPatrolEnabled ? "DRONES: ON [N]" : "DRONES: OFF [N]";
             if (arModeButtonLabel != null)
-                arModeButtonLabel.text = env.arSpatialMode ? "MODE: AR TWIN [V]" : "MODE: VR FARM [V]";
+                arModeButtonLabel.text = env.arSpatialMode ? "MODE: AR [V]" : "MODE: VR [V]";
 
             if (telemetryText != null)
             {
-                int activeLayer = lift != null ? Mathf.Clamp(lift.currentTargetLevel - 1, 0, 3) : 0;
-                string lvlText = lift != null ? $"L{lift.currentTargetLevel} ({lift.levelHeights[lift.currentTargetLevel]:0.0}m)" : "G";
+                int activeStage = lift != null ? Mathf.Clamp(lift.currentTargetLevel - 1, 0, 3) : 0;
+                string lvlText = lift != null ? $"S{lift.currentTargetLevel} ({lift.levelHeights[lift.currentTargetLevel]:0.0}m)" : "G";
                 telemetryText.text =
-                    $"SMART VERTICAL FARM — 40 BLOCKS | 20 FARMERS | 8 DRONES\n" +
-                    $"LIFT: {lvlText} | TANK: {(env.tankLevel * 100f):0}% | CURTAINS: {(env.curtainsClosed ? "CLOSED" : "OPEN")}{(env.autoClimateMode ? " (AUTO)" : "")} | HARVEST: {env.harvestedPodCount} ({env.harvestedWeightKg:0.0}kg)\n" +
-                    $"LAYER {activeLayer + 1} -> TEMP: {env.layerTempC[activeLayer]:0.1}C  HUM: {env.layerHumidityPct[activeLayer]:0}%  CO2: {env.layerCo2Ppm[activeLayer]:0}ppm  MOIST: {env.layerMoisturePct[activeLayer]:0}%  pH: {env.layerPh[activeLayer]:0.1}  EC: {env.layerEc[activeLayer]:0.1}\n" +
+                    $"SINGLE-OPERATOR VERTICAL FARM — 4 LARGE STAGES | 40 BLOCKS | 1 HUMAN OPERATOR\n" +
+                    $"COLUMN LIFT: {lvlText} | TANK: {(env.tankLevel * 100f):0}% | CURTAINS: {(env.curtainsClosed ? "CLOSED" : "OPEN")} | HARVEST: {env.harvestedPodCount} ({env.harvestedWeightKg:0.0}kg)\n" +
+                    $"STAGE {activeStage + 1} SENSORS -> TEMP: {env.layerTempC[activeStage]:0.1}C  HUM: {env.layerHumidityPct[activeStage]:0}%  CO2: {env.layerCo2Ppm[activeStage]:0}ppm  MOIST: {env.layerMoisturePct[activeStage]:0}%  pH: {env.layerPh[activeStage]:0.1}  EC: {env.layerEc[activeStage]:0.1}\n" +
                     $"{env.inspectedBlockInfo}";
             }
         }

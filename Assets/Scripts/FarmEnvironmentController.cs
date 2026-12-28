@@ -4,10 +4,10 @@ using UnityEngine;
 namespace VerticalFarmingXR
 {
     /// <summary>
-    /// Controls the smart vertical farm's controlled-environment systems:
-    /// one-button & auto-climate retractable green shade curtains/mats,
-    /// overhead tank irrigation + leaf wetness, per-layer LED grow lights,
-    /// sensor telemetry, harvest counter, spatial audio, and VR/AR Digital-Twin mode.
+    /// Controls the single-operator smart vertical farm:
+    /// one-button & auto-climate green curtain mats, overhead tank irrigation,
+    /// per-layer grow lights, live real crop growth + boost, manual drone toggle,
+    /// spatial audio, and VR/AR Digital-Twin mode.
     /// </summary>
     public class FarmEnvironmentController : MonoBehaviour
     {
@@ -20,8 +20,9 @@ namespace VerticalFarmingXR
         public List<Transform> sideCurtainMats = new List<Transform>();
         public List<Transform> roofCurtainMats = new List<Transform>();
 
-        [Header("Irrigation & Overhead Tank")]
+        [Header("Irrigation, Overhead Tank & Real Crop Growth")]
         public bool irrigationActive = true;
+        public float growthSpeedMultiplier = 1.0f;
         public Transform tankWaterColumn;
         public List<ParticleSystem> mistEmitters = new List<ParticleSystem>();
         public List<Renderer> irrigationPipeRenderers = new List<Renderer>();
@@ -30,6 +31,7 @@ namespace VerticalFarmingXR
 
         [Header("Controlled-Environment Layer Lights & Sensors")]
         public bool growLightsOn = true;
+        public bool dronesPatrolEnabled = false; // Manual control: off until user toggles drones
         public List<Renderer> growLightRingRenderers = new List<Renderer>();
         public List<Renderer> sensorStatusLedRenderers = new List<Renderer>();
         public List<VerticalBlockSensorNode> blockSensors = new List<VerticalBlockSensorNode>();
@@ -42,12 +44,12 @@ namespace VerticalFarmingXR
         public Transform digitalTwinLifterMarker;
         public Material vrSkyboxMaterial;
 
-        [Header("Harvest Tracking")]
+        [Header("Operator Telemetry & Harvest")]
         public int harvestedPodCount = 0;
         public float harvestedWeightKg = 0f;
-        public string inspectedBlockInfo = "Aim probe / press [F] at any block or crop pod";
+        public string inspectedBlockInfo = "Operator: Walk into Main Column Lift [1-6] | Pick any crop/component [F] | Boost Growth [B]";
 
-        [Header("Spatial Audio Sources")]
+        [Header("Spatial Audio Anchors")]
         public Transform tankAudioAnchor;
         public Transform centerAudioAnchor;
         private AudioSource _waterAudio;
@@ -55,7 +57,6 @@ namespace VerticalFarmingXR
         private AudioSource _sfxAudio;
         private AudioClip _harvestClip;
 
-        // Live simulated per-layer telemetry (4 crop layers)
         public float[] layerTempC = { 23.4f, 24.1f, 24.8f, 25.3f };
         public float[] layerHumidityPct = { 68f, 65f, 63f, 61f };
         public float[] layerCo2Ppm = { 820f, 845f, 860f, 810f };
@@ -63,7 +64,7 @@ namespace VerticalFarmingXR
         public float[] layerPh = { 5.9f, 6.0f, 5.8f, 6.1f };
         public float[] layerEc = { 1.8f, 1.9f, 1.7f, 1.8f };
 
-        private float _curtainBlend = 0f; // 0 = open, 1 = closed
+        private float _curtainBlend = 0f;
         private MaterialPropertyBlock _mpb;
         private readonly Dictionary<Transform, Vector3> _sideClosedScales = new Dictionary<Transform, Vector3>();
         private readonly Dictionary<Transform, Vector3> _sideClosedPos = new Dictionary<Transform, Vector3>();
@@ -94,7 +95,7 @@ namespace VerticalFarmingXR
                 _waterAudio.clip = FarmAudioSynthesizer.CreateHumClip("WaterFlow", 145f, 0.85f, 2.0f);
                 _waterAudio.loop = true;
                 _waterAudio.spatialBlend = 1.0f;
-                _waterAudio.maxDistance = 32f;
+                _waterAudio.maxDistance = 38f;
                 _waterAudio.volume = irrigationActive ? 0.25f : 0.03f;
                 _waterAudio.Play();
             }
@@ -135,7 +136,6 @@ namespace VerticalFarmingXR
         {
             if (autoClimateMode)
             {
-                // Auto close green shade curtains if upper layer warms up, open if cool
                 if (layerTempC[3] > 25.0f && !curtainsClosed) curtainsClosed = true;
                 else if (layerTempC[3] < 23.6f && curtainsClosed) curtainsClosed = false;
             }
@@ -148,62 +148,28 @@ namespace VerticalFarmingXR
             }
 
             if (_ambienceAudio != null)
-            {
-                // Dampen ambient sound slightly when green curtains close
                 _ambienceAudio.volume = Mathf.Lerp(0.16f, 0.07f, _curtainBlend);
-            }
             if (_waterAudio != null)
-            {
                 _waterAudio.volume = irrigationActive ? 0.25f : 0.02f;
-            }
 
             SimulateEnvironment(Time.deltaTime);
             UpdateDigitalTwin();
         }
 
-        public void ToggleCurtains()
-        {
-            autoClimateMode = false;
-            curtainsClosed = !curtainsClosed;
-        }
-
-        public void ToggleAutoClimate()
-        {
-            autoClimateMode = !autoClimateMode;
-        }
-
-        public void SetCurtainsClosed(bool closed)
-        {
-            autoClimateMode = false;
-            curtainsClosed = closed;
-        }
-
-        public void ToggleIrrigation()
-        {
-            irrigationActive = !irrigationActive;
-            ApplyIrrigationVisuals();
-        }
-
-        public void ToggleGrowLights()
-        {
-            growLightsOn = !growLightsOn;
-            ApplyGrowLights();
-        }
-
-        public void ToggleARMode()
-        {
-            arSpatialMode = !arSpatialMode;
-            ApplyARMode();
-        }
+        public void ToggleCurtains() { autoClimateMode = false; curtainsClosed = !curtainsClosed; }
+        public void ToggleAutoClimate() { autoClimateMode = !autoClimateMode; }
+        public void ToggleIrrigation() { irrigationActive = !irrigationActive; ApplyIrrigationVisuals(); }
+        public void ToggleGrowLights() { growLightsOn = !growLightsOn; ApplyGrowLights(); }
+        public void ToggleARMode() { arSpatialMode = !arSpatialMode; ApplyARMode(); }
+        public void ToggleGrowthBoost() { growthSpeedMultiplier = (growthSpeedMultiplier > 2f) ? 1.0f : 6.0f; }
+        public void ToggleDronesPatrol() { dronesPatrolEnabled = !dronesPatrolEnabled; }
 
         public void RegisterHarvest(float weightKg)
         {
             harvestedPodCount++;
             harvestedWeightKg += weightKg;
             if (_sfxAudio != null && _harvestClip != null)
-            {
                 _sfxAudio.PlayOneShot(_harvestClip);
-            }
         }
 
         private void ApplyCurtainPose(float blend)
@@ -233,20 +199,11 @@ namespace VerticalFarmingXR
             foreach (var ps in mistEmitters)
             {
                 if (ps == null) continue;
-                if (irrigationActive)
-                {
-                    if (!ps.isPlaying) ps.Play();
-                }
-                else
-                {
-                    if (ps.isPlaying) ps.Stop();
-                }
+                if (irrigationActive) { if (!ps.isPlaying) ps.Play(); }
+                else { if (ps.isPlaying) ps.Stop(); }
             }
-
             if (cropLeavesMaterial != null)
-            {
                 cropLeavesMaterial.SetFloat("_Smoothness", irrigationActive ? 0.66f : 0.25f);
-            }
         }
 
         private void ApplyGrowLights()
@@ -267,7 +224,7 @@ namespace VerticalFarmingXR
         {
             if (outdoorGroundObj != null) outdoorGroundObj.SetActive(!arSpatialMode);
             if (arGridFloorObj != null) arGridFloorObj.SetActive(arSpatialMode);
-            if (digitalTwinRoot != null) digitalTwinRoot.SetActive(true); // Always visible on workbench pedestal, enhanced in AR
+            if (digitalTwinRoot != null) digitalTwinRoot.SetActive(true);
 
             if (arSpatialMode)
             {
@@ -285,10 +242,7 @@ namespace VerticalFarmingXR
                 if (vrSkyboxMaterial != null) RenderSettings.skybox = vrSkyboxMaterial;
                 RenderSettings.ambientLight = new Color(0.45f, 0.5f, 0.48f);
                 var cam = Camera.main;
-                if (cam != null)
-                {
-                    cam.clearFlags = CameraClearFlags.Skybox;
-                }
+                if (cam != null) cam.clearFlags = CameraClearFlags.Skybox;
             }
         }
 
@@ -297,7 +251,7 @@ namespace VerticalFarmingXR
             if (digitalTwinLifterMarker != null && CentralPoleLifter.Instance != null && CentralPoleLifter.Instance.platformRoot != null)
             {
                 var lp = digitalTwinLifterMarker.localPosition;
-                lp.y = CentralPoleLifter.Instance.platformRoot.position.y * 0.05f;
+                lp.y = CentralPoleLifter.Instance.platformRoot.position.y * 0.045f;
                 digitalTwinLifterMarker.localPosition = lp;
             }
 
